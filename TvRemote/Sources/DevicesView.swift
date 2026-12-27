@@ -12,11 +12,11 @@ struct DevicesView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("自动发现（Bonjour _tvenv._tcp）")) {
+                Section(header: Text("自动发现（UDP 广播，同一 WiFi）")) {
                     HStack {
                         Button {
                             browser.start()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { browser.stop() }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { browser.stop() }
                         } label: {
                             Label("搜索同一 WiFi 下的平板", systemImage: "magnifyingglass")
                         }
@@ -99,9 +99,9 @@ struct DevicesView: View {
                         .font(.caption)
                     Text("2. 确保 iPhone 与平板在同一局域网，点击上方搜索或手动输入平板 IP")
                         .font(.caption)
-                    Text("3. 自动发现依赖 TvDaemon 中注册的 _tvenv._tcp. Bonjour 服务；手动 IP 连接始终可用")
+                    Text("3. 自动发现依赖 TvDaemon 的 UDP 47892 广播应答；手动 IP 连接始终可用")
                         .font(.caption)
-                    Text("4. adb 直连（可选）：在电脑上执行 adb connect <平板IP>:5555 后，可在下方用 adb 命令直接控制")
+                    Text("4. 首次连接请允许「本地网络」权限；若仍失败，请检查手机与平板是否在同一 WiFi、路由器未开启 AP 隔离，并用平板控制台显示的 IP 手动连接")
                         .font(.caption)
                 }
             }
