@@ -302,7 +302,7 @@ final class TVBrowser: ObservableObject {
                     let flags = Int32(ifa.ifa_flags)
                     let isUp = (flags & IFF_UP) != 0
                     let isLoopback = (flags & IFF_LOOPBACK) != 0
-                    if isUp && !isLoopback, let baddrPtr = ifa.ifa_broadaddr {
+                    if isUp && !isLoopback, let baddrPtr = ifa.ifa_dstaddr {
                         var baddr = baddrPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
                         var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
                         var a = baddr.sin_addr
