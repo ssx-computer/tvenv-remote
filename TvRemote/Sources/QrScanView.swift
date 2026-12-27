@@ -102,6 +102,7 @@ final class QrScanViewController: UIViewController, AVCaptureMetadataOutputObjec
         guard text.lowercased().contains("tvenv") || text.contains(":") else { return }
         lastFired = Date()
         AudioServicesPlaySystemSound(SystemSoundID(1057))
-        onScan(text)
+        let cb = onScan
+        cb?(text)
     }
 }
