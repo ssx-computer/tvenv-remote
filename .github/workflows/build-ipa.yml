@@ -1,0 +1,63 @@
+name: Build TV Remote IPA
+
+# Manual / push build on macOS CI (no Apple account needed, ad-hoc signed iOS 15+ IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'TvRemote/**'
+      - '.github/workflows/build-ipa.yml'
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build archive (unsigned)
+        run: |
+          cd TvRemote
+          mkdir -p build
+          xcodebuild \
+            -project TvRemote.xcodeproj \
+            -scheme TvRemote \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/TvRemote.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            clean archive
+
+      - name: Ad-hoc sign and package IPA
+        run: |
+          cd TvRemote
+          APP="$PWD/build/TvRemote.xcarchive/Products/Applications/TvRemote.app"
+          test -d "$APP" || { echo "missing TvRemote.app"; exit 1; }
+          codesign --force --sign - --preserve-metadata=entitlements,identifier "$APP"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          cd build/ipa
+          zip -qry ../TvRemote.ipa Payload
+          echo "IPA created"
+
+      - name: Verify IPA
+        run: |
+          IPA="$PWD/TvRemote/build/TvRemote.ipa"
+          test -f "$IPA" || { echo "missing IPA"; exit 1; }
+          unzip -l "$IPA" | grep -q 'Payload/TvRemote.app' || { echo "bad IPA layout"; exit 1; }
+          echo "IPA size: $(du -h "$IPA" | cut -f1)"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TvRemote-IPA
+          path: TvRemote/build/TvRemote.ipa
+          retention-days: 90
