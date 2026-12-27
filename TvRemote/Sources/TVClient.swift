@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Combine
 
 // MARK: - TV 独立环境协议（与 Android TvDaemon 对应）
 
@@ -263,67 +264,133 @@ final class TVClient {
     }
 }
 
-// MARK: - Bonjour 局域网自动发现（_tvenv._tcp）
+// MARK: - 局域网自动发现（UDP 广播 _tvenv._tcp 同款协议，端口 47892）
 
 final class TVBrowser: ObservableObject {
     @Published var devices: [DiscoveredTV] = []
     @Published var isSearching = false
 
-    private var browser: NWBrowser?
+    private var running = false
+    private let queue = DispatchQueue(label: "tvenv.browser", qos: .userInitiated)
 
     func start() {
         stop()
         isSearching = true
         devices = []
-        let params = NWParameters()
-        params.includePeerToPeer = true
-        let b = NWBrowser(for: .bonjour(type: "_tvenv._tcp", domain: nil), using: params)
-        self.browser = b
-        b.browseResultsChangedHandler = { [weak self] results, _ in
-            guard let self else { return }
-            // Rebuild list: resolve all found services
-            for result in results {
-                if case let .service(name, _, _, _) = result.endpoint {
-                    self.resolve(name: name, endpoint: result.endpoint)
-                }
-            }
+        running = true
+        queue.async { [weak self] in
+            self?.discoverLoop()
         }
-        b.stateUpdateHandler = { [weak self] state in
-            if case .failed = state {
-                DispatchQueue.main.async { self?.isSearching = false }
-            }
-        }
-        b.start(queue: .global(qos: .userInitiated))
-    }
-
-    private func resolve(name: String, endpoint: NWEndpoint) {
-        let conn = NWConnection(to: endpoint, using: .tcp)
-        conn.stateUpdateHandler = { [weak self] state in
-            switch state {
-            case .ready:
-                defer { conn.cancel() }
-                guard let remote = conn.currentPath?.remoteEndpoint,
-                      case let .hostPort(host, port) = remote else { return }
-                let hostStr = "\(host)".split(separator: "%").first.map(String.init) ?? "\(host)"
-                let dev = DiscoveredTV(name: name, host: hostStr, port: Int(port.rawValue))
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if !self.devices.contains(where: { $0.host == dev.host && $0.port == dev.port }) {
-                        self.devices.append(dev)
-                    }
-                }
-            case .failed:
-                conn.cancel()
-            default:
-                break
-            }
-        }
-        conn.start(queue: .global(qos: .userInitiated))
     }
 
     func stop() {
-        browser?.cancel()
-        browser = nil
-        isSearching = false
+        running = false
+        DispatchQueue.main.async { self.isSearching = false }
+    }
+
+    private func broadcasts() -> [String] {
+        var list: [String] = ["255.255.255.255"]
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        if getifaddrs(&ifaddr) == 0, let first = ifaddr {
+            var ptr: UnsafeMutablePointer<ifaddrs>? = first
+            while let cur = ptr {
+                let ifa = cur.pointee
+                if let addr = ifa.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) {
+                    let flags = Int32(ifa.ifa_flags)
+                    let isUp = (flags & IFF_UP) != 0
+                    let isLoopback = (flags & IFF_LOOPBACK) != 0
+                    if isUp && !isLoopback, let baddrPtr = ifa.ifa_broadaddr {
+                        var baddr = baddrPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                        var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                        var a = baddr.sin_addr
+                        if inet_ntop(AF_INET, &a, &buf, socklen_t(INET_ADDRSTRLEN)) != nil {
+                            let s = String(cString: buf)
+                            if !s.isEmpty && s != "0.0.0.0" && !list.contains(s) {
+                                list.append(s)
+                            }
+                        }
+                    }
+                }
+                ptr = ifa.ifa_next
+            }
+            freeifaddrs(first)
+        }
+        return list
+    }
+
+    private func discoverLoop() {
+        let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        if fd < 0 {
+            DispatchQueue.main.async { self.isSearching = false }
+            return
+        }
+        defer { close(fd) }
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, socklen_t(MemoryLayout<Int32>.size))
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+
+        // non-blocking + short receive timeout
+        let flags = fcntl(fd, F_GETFL, 0)
+        _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK)
+
+        let payload = Array("TVENV_DISCOVER".utf8)
+        let targets = broadcasts()
+        let deadline = Date().addingTimeInterval(4.5)
+        var lastSend = Date.distantPast
+
+        while running && Date() < deadline {
+            let now = Date()
+            if now.timeIntervalSince(lastSend) > 0.6 {
+                lastSend = now
+                for t in targets {
+                    var addr = sockaddr_in()
+                    addr.sin_family = sa_family_t(AF_INET)
+                    addr.sin_port = in_port_t(47892).bigEndian
+                    if inet_pton(AF_INET, t, &addr.sin_addr) == 1 {
+                        _ = withUnsafePointer(to: &addr) {
+                            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                                sendto(fd, payload, payload.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                            }
+                        }
+                    }
+                }
+            }
+
+            var from = sockaddr_in()
+            var fromLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            var buf = [UInt8](repeating: 0, count: 256)
+            let n = withUnsafeMutablePointer(to: &from) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    recvfrom(fd, &buf, buf.count, 0, $0, &fromLen)
+                }
+            }
+            if n > 0 {
+                let reply = String(bytes: buf[0..<n], encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if reply.hasPrefix("TVENV_HERE") {
+                    var hostC = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                    var sin = from.sin_addr
+                    let hostStr: String = inet_ntop(AF_INET, &sin, &hostC, socklen_t(INET_ADDRSTRLEN))
+                        .map { String(cString: $0) } ?? "\(from.sin_addr)"
+                    var port = 47890
+                    var name = "TvEnv"
+                    if let r = reply.range(of: "port=([0-9]+)", options: .regularExpression) {
+                        port = Int(reply[r].replacingOccurrences(of: "port=", with: "")) ?? port
+                    }
+                    if let r = reply.range(of: "name=([^|]+)", options: .regularExpression) {
+                        name = reply[r].replacingOccurrences(of: "name=", with: "")
+                    }
+                    let dev = DiscoveredTV(name: name, host: hostStr, port: port)
+                    DispatchQueue.main.async {
+                        if !self.devices.contains(where: { $0.host == dev.host && $0.port == dev.port }) {
+                            self.devices.append(dev)
+                        }
+                    }
+                }
+            } else {
+                usleep(80_000)
+            }
+        }
+        DispatchQueue.main.async { self.isSearching = false }
     }
 }
