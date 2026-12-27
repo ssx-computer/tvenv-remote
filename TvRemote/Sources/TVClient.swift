@@ -94,6 +94,7 @@ final class TVClient {
         var buffer = Data()
         var finished = false
         var startedReceive = false
+        var lastWaiting: String = ""
 
         func finish(_ result: Result) {
             lock.lock()
@@ -132,9 +133,10 @@ final class TVClient {
                 }
                 receiveMore()
             case .failed:
-                finish(Result(ok: false, status: "ERR connect failed", lines: []))
-            case .waiting:
-                finish(Result(ok: false, status: "ERR no route / refused", lines: []))
+                finish(Result(ok: false, status: "ERR connect failed (offline / refused)", lines: []))
+            case .waiting(let error):
+                // Transient until timeout: keeps retrying; report readable reason on timeout.
+                lastWaiting = "\(error)"
             default:
                 break
             }
@@ -147,7 +149,8 @@ final class TVClient {
             finished = true
             lock.unlock()
             conn.cancel()
-            return Result(ok: false, status: "ERR timeout", lines: [])
+            let detail = lastWaiting.isEmpty ? "timeout" : "timeout (\(lastWaiting))"
+            return Result(ok: false, status: "ERR \(detail)", lines: [])
         }
         return response
     }
