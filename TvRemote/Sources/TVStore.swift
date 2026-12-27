@@ -21,6 +21,36 @@ final class TVStore: ObservableObject {
 
     private var client: TVClient { TVClient(host: host, port: port) }
 
+    /// Parses "tvenv://ip:port" / "ip:port" / bare IP from a scanned QR code and connects.
+    @discardableResult
+    func applyAddress(_ raw: String) -> Bool {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.lowercased().hasPrefix("tvenv://") {
+            s = String(s.dropFirst("tvenv://".count))
+        }
+        if s.lowercased().hasPrefix("http://") {
+            s = String(s.dropFirst("http://".count))
+        }
+        if s.contains("/") {
+            s = String(s.split(separator: "/").first ?? "")
+        }
+        var newHost = s
+        var newPort = 47890
+        if s.contains(":") {
+            let parts = s.split(separator: ":")
+            newHost = String(parts.first ?? "")
+            if parts.count > 1 {
+                newPort = Int(parts[1]) ?? 47890
+            }
+        }
+        newHost = newHost.trimmingCharacters(in: .whitespaces)
+        guard !newHost.isEmpty, newHost != "0.0.0.0" else { return false }
+        host = newHost
+        port = newPort
+        refresh()
+        return true
+    }
+
     func refresh() {
         guard !host.isEmpty else { return }
         busy = true
