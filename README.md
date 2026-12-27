@@ -17,3 +17,5 @@
 
 平板需运行新版 `97-tv-env.img`（已更新 TvDaemon 监听 `0.0.0.0:47890` 并注册 `_tvenv._tcp.`）。
 iPhone 与平板在同一 WiFi 下即可连接。
+
+- 直接下载已构建 IPA：https://github.com/ssx-computer/tvenv-remote/raw/main/ipa-download/TvRemote.ipa
