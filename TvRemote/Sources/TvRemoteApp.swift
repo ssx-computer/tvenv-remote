@@ -22,7 +22,7 @@ struct RootView: View {
     var body: some View {
         TabView {
             RemoteView()
-                .tabItem { Label("遥控器", systemImage: "av.remote") }
+                .tabItem { Label("遥控器", systemImage: "circle.grid.cross") }
             LauncherView()
                 .tabItem { Label("TV 桌面", systemImage: "tv") }
             DevicesView()
