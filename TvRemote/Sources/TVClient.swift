@@ -83,45 +83,57 @@ final class TVClient {
     }
 
     func send(_ command: String, timeout: TimeInterval = 3.0) -> Result {
-        let conn = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: UInt16(port)) ?? 47890, using: .tcp)
+        guard let portNum = NWEndpoint.Port(rawValue: UInt16(port)) else {
+            return Result(ok: false, status: "ERR bad port", lines: [])
+        }
+        let conn = NWConnection(host: NWEndpoint.Host(host), port: portNum, using: .tcp)
         let sem = DispatchSemaphore(value: 0)
+        let lock = NSLock()
         var response = Result(ok: false, status: "ERR timeout", lines: [])
         var buffer = Data()
+        var finished = false
+        var startedReceive = false
+
+        func finish(_ result: Result) {
+            lock.lock()
+            if finished { lock.unlock(); return }
+            finished = true
+            response = result
+            lock.unlock()
+            conn.cancel()
+            sem.signal()
+        }
+        func parseBuffer(_ data: Data) -> Result { Self.parse(data) }
 
         conn.stateUpdateHandler = { state in
             switch state {
             case .ready:
+                lock.lock()
+                let already = startedReceive
+                startedReceive = true
+                lock.unlock()
+                if already { return }
                 let payload = (command + "\n").data(using: .utf8) ?? Data()
                 conn.send(content: payload, completion: .contentProcessed { error in
                     if error != nil {
-                        response = Result(ok: false, status: "ERR send failed", lines: [])
-                        conn.cancel()
-                        sem.signal()
+                        finish(Result(ok: false, status: "ERR send failed", lines: []))
                     }
                 })
-                conn.receive(minimumIncompleteLength: 1, maximumLength: 512 * 1024) { data, _, isComplete, error in
-                    if let data = data { buffer.append(data) }
-                    if isComplete || buffer.count > 512 * 1024 {
-                        response = Self.parse(buffer)
-                        conn.cancel()
-                        sem.signal()
-                    } else if error != nil {
-                        response = Self.parse(buffer)
-                        conn.cancel()
-                        sem.signal()
-                    } else {
-                        // continue receiving in a loop
-                        Self.receiveLoop(conn, buffer: &buffer) { final in
-                            response = Self.parse(final)
-                            conn.cancel()
-                            sem.signal()
+                func receiveMore() {
+                    conn.receive(minimumIncompleteLength: 1, maximumLength: 512 * 1024) { data, _, isComplete, error in
+                        if let data = data { buffer.append(data) }
+                        if isComplete || error != nil || buffer.count > 512 * 1024 {
+                            finish(parseBuffer(buffer))
+                        } else {
+                            receiveMore()
                         }
                     }
                 }
+                receiveMore()
             case .failed:
-                response = Result(ok: false, status: "ERR connect failed", lines: [])
-                conn.cancel()
-                sem.signal()
+                finish(Result(ok: false, status: "ERR connect failed", lines: []))
+            case .waiting:
+                finish(Result(ok: false, status: "ERR no route / refused", lines: []))
             default:
                 break
             }
@@ -129,21 +141,14 @@ final class TVClient {
         conn.start(queue: .global(qos: .userInitiated))
 
         if sem.wait(timeout: .now() + timeout) == .timedOut {
+            lock.lock()
+            if finished { lock.unlock(); return response }
+            finished = true
+            lock.unlock()
             conn.cancel()
             return Result(ok: false, status: "ERR timeout", lines: [])
         }
         return response
-    }
-
-    private static func receiveLoop(_ conn: NWConnection, buffer: inout Data, completion: @escaping (Data) -> Void) {
-        conn.receive(minimumIncompleteLength: 1, maximumLength: 512 * 1024) { data, _, _, error in
-            if let data = data { buffer.append(data) }
-            if error != nil || buffer.count > 512 * 1024 || (data?.isEmpty ?? true) {
-                completion(buffer)
-            } else {
-                receiveLoop(conn, buffer: &buffer, completion: completion)
-            }
-        }
     }
 
     private static func parse(_ data: Data) -> Result {
