@@ -8,11 +8,21 @@ struct DevicesView: View {
     @State private var hostInput = ""
     @State private var manualConnecting = false
     @State private var statusDetail = ""
+    @State private var showScanner = false
+    @State private var scanMessage: String?
 
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("自动发现（UDP 广播，同一 WiFi）")) {
+                Section(header: Text("扫码 / 自动发现（同一 WiFi）")) {
+                    Button {
+                        showScanner = true
+                    } label: {
+                        Label("扫码连接（扫平板上的二维码）", systemImage: "qrcode.viewfinder")
+                    }
+                    if let msg = scanMessage {
+                        Text(msg).font(.caption).foregroundColor(.green)
+                    }
                     HStack {
                         Button {
                             browser.start()
@@ -107,6 +117,17 @@ struct DevicesView: View {
             }
             .navigationTitle("连接 TV 平板")
             .onAppear { hostInput = store.host }
+            .sheet(isPresented: $showScanner) {
+                QrScanView { text in
+                    if store.applyAddress(text) {
+                        scanMessage = "已连接到二维码中的平板: \(store.host):\(store.port)"
+                        showScanner = false
+                    } else {
+                        scanMessage = "二维码内容无效: \(text)"
+                    }
+                }
+                .ignoresSafeArea()
+            }
         }
     }
 }
