@@ -13,6 +13,7 @@
 		C0000000000000000000000004 /* RemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000004 /* RemoteView.swift */; };
 		C0000000000000000000000005 /* LauncherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000005 /* LauncherView.swift */; };
 		C0000000000000000000000006 /* DevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000006 /* DevicesView.swift */; };
+		C0000000000000000000000007 /* QrScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0000000000000000000000007 /* QrScanView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,6 +23,7 @@
 		B0000000000000000000000004 /* RemoteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteView.swift; sourceTree = "<group>"; };
 		B0000000000000000000000005 /* LauncherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherView.swift; sourceTree = "<group>"; };
 		B0000000000000000000000006 /* DevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevicesView.swift; sourceTree = "<group>"; };
+		B0000000000000000000000007 /* QrScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrScanView.swift; sourceTree = "<group>"; };
 		A100000000000000000001F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1000000000000000000020 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1000000000000000000011 /* TvRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TvRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -53,6 +55,7 @@
 				B0000000000000000000000004 /* RemoteView.swift */,
 				B0000000000000000000000005 /* LauncherView.swift */,
 				B0000000000000000000000006 /* DevicesView.swift */,
+				B0000000000000000000000007 /* QrScanView.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -151,6 +154,7 @@
 				C0000000000000000000000004 /* RemoteView.swift in Sources */,
 				C0000000000000000000000005 /* LauncherView.swift in Sources */,
 				C0000000000000000000000006 /* DevicesView.swift in Sources */,
+				C0000000000000000000000007 /* QrScanView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
