@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>1.1</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -28,6 +28,8 @@
 	<array>
 		<string>_tvenv._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>用于扫描平板「TV 独立环境」控制台上的连接二维码（内容为平板 IP 与端口）。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
