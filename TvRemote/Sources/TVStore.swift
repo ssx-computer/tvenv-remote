@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 
-@MainActor
 final class TVStore: ObservableObject {
     @Published var host: String { didSet { UserDefaults.standard.set(host, forKey: "tv_host") } }
     @Published var port: Int { didSet { UserDefaults.standard.set(port, forKey: "tv_port") } }
